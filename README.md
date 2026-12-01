@@ -23,13 +23,15 @@ git clone https://github.com/5x5x5x5/gutenberg-typist \
   ~/.vim/pack/plugins/start/gutenberg-typist
 ```
 
-Restart Vim. On first start the plugin downloads *A Christmas Carol* in the
-background, so you can check everything works and always have a book to type
-offline:
+Restart Vim and type:
 
 ```vim
-:GT library
+:GT
 ```
+
+That opens *A Christmas Carol*, which ships with the plugin, so the first
+session needs no network. After that, `:GT` carries on with whatever you
+typed last.
 
 For `:help gt`, generate the help tags once:
 
@@ -60,8 +62,9 @@ No `Setup()` call is needed — the plugin loads itself. Only call
 
 | Command | Description |
 |---|---|
+| `:GT` | Carry on with your most recent book (the bundled one the first time) |
 | `:GT search <query>` | Search Project Gutenberg and pick a book |
-| `:GT start <book_id>` | Start typing a book by its Gutenberg ID |
+| `:GT start <book_id>` | Type a book by its Gutenberg ID (offers to start over if it is in progress) |
 | `:GT resume` | Resume an in-progress book (picker when there are several) |
 | `:GT stop` | Save progress and close |
 | `:GT stats` | Show session and lifetime statistics |
@@ -76,13 +79,17 @@ No `Setup()` call is needed — the plugin loads itself. Only call
 :GT search pride prejudice
 ```
 
-Select a book from the picker, and start typing. Characters in the source pane turn green when correct, red when wrong. Press `:GT stop` to save and quit, `:GT resume` to continue later.
+Select a book from the picker, and start typing. Characters in the source pane turn green when correct, red when wrong. Press `:GT stop` to save and quit, `:GT` to continue later.
 
-Resuming opens an empty typing pane at the line where you stopped; text from earlier sessions stays green in the source pane.
+Books always continue from where you stopped, in an empty typing pane; text from earlier sessions stays green in the source pane.
+
+If search is unavailable, look up the book's number on the web and use `:GT start <number>`. Downloads fall back to Project Gutenberg's mirror when the main site is down.
 
 ### Special characters
 
-Books keep their original typography — em dashes, curly quotes, accented words like *fiancée*. Type them with Vim digraphs: `CTRL-K` plus two characters in insert mode (`CTRL-K -M` → —). See the [digraphs guide](https://danielsiegle.com/gutenberg-typist/digraphs.html) or `:help gt-digraphs`.
+Books keep their original typography — em dashes, curly quotes, accented words like *fiancée*. Plain keys are accepted for them: `'` and `"` for curly quotes, `-` for a dash, the bare letter for an accented one.
+
+To type the real characters, use Vim digraphs: `CTRL-K` plus two characters in insert mode (`CTRL-K -M` → —). See the [digraphs guide](https://danielsiegle.com/gutenberg-typist/digraphs.html) or `:help gt-digraphs`.
 
 ## Highlights
 
@@ -191,4 +198,5 @@ or token is needed.
 
 ## License
 
-MIT
+MIT. The bundled `starter/a-christmas-carol.txt` is Charles Dickens's 1843
+text, which is in the public domain.

@@ -2,6 +2,7 @@
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import tempfile
 import unittest
@@ -10,7 +11,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class CommandTests(unittest.TestCase):
-    def run_vim(self, directory, commands, env=None):
+    def run_vim(self, directory, commands, env=None, vim='vim'):
         script = directory / 'commands.vim'
         result_file = directory / 'errors.json'
         script.write_text('\n'.join([
@@ -21,7 +22,7 @@ class CommandTests(unittest.TestCase):
             f'call writefile([json_encode(v:errors)], {json.dumps(str(result_file))})',
             'if !empty(v:errors) | cquit | endif', 'qa!',
         ]))
-        result = subprocess.run(['vim', '-Nu', 'NONE', '-i', 'NONE', '-n', '-es', '-S', str(script)],
+        result = subprocess.run([vim, '-Nu', 'NONE', '-i', 'NONE', '-n', '-es', '-S', str(script)],
                                 capture_output=True, text=True, env=env, timeout=15)
         self.assertEqual(result.returncode, 0,
                          (result_file.read_text() if result_file.exists() else '') + result.stderr)
@@ -57,30 +58,37 @@ class CommandTests(unittest.TestCase):
                     "call assert_notmatch('GT: Published', execute('messages'))",
                 ], env)
 
-    def test_starter_book_is_fetched_once_and_reports_failure(self):
-        book = ('*** START OF THE PROJECT GUTENBERG EBOOK ***\\nMarley was dead\\n'
-                '*** END OF THE PROJECT GUTENBERG EBOOK ***')
-        for status, expected in [(0, 'A Christmas Carol is ready'),
-                                 (6, 'Could not fetch a starter book: curl: (6) no host')]:
-            with self.subTest(status=status), tempfile.TemporaryDirectory() as name:
-                directory = Path(name)
-                executable = directory / 'curl'
-                executable.write_text(
-                    '#!/usr/bin/env python3\nimport sys\n'
-                    f'open({str(directory / "calls")!r}, "a").write(sys.argv[-1] + "\\n")\n'
-                    f'if {status}: sys.exit(print("curl: (6) no host", file=sys.stderr) or {status})\n'
-                    f'print("{book}")\n')
-                executable.chmod(0o755)
-                env = dict(os.environ, PATH=str(directory) + os.pathsep + os.environ['PATH'])
-                self.run_vim(directory, [
-                    'call gt#FetchStarter()', 'sleep 500m',
-                    f"call assert_match('{expected}', execute('messages'))",
-                    'call gt#FetchStarter()', 'sleep 500m',
-                    f"call assert_equal({1 if status else 0}, empty(gt#storage#ListCachedBooks()))",
-                    *([] if status else ["call assert_equal('Marley was dead', gt#storage#LoadBookText(46))"]),
-                ], env)
-                calls = (directory / 'calls').read_text().splitlines()
-                self.assertEqual(calls, ['https://www.gutenberg.org/cache/epub/46/pg46.txt'] * (2 if status else 1))
+    def test_plain_gt_opens_the_bundled_book_then_continues_it(self):
+        with tempfile.TemporaryDirectory() as name:
+            directory = Path(name)
+            # No curl on PATH: the first session must need no network at all.
+            env = dict(os.environ, PATH=str(directory))
+            vim = shutil.which('vim')
+            self.run_vim(directory, [
+                'GT', 'sleep 50m',
+                'call assert_true(gt#engine#IsActive())',
+                "call assert_equal('A CHRISTMAS CAROL', gt#engine#GetState().source_lines[0])",
+                "call assert_equal(['A Christmas Carol'], map(gt#storage#ListCachedBooks(), 'v:val.title'))",
+                "call setbufline(gt#ui#GetState().typing_buf, 1, ['A CHRISTMAS CAROL', '', 'IN PR'])",
+                'GT stop',
+                # Plain :GT carries on without asking; :GT start asks, and
+                # batch mode takes its default answer (continue).
+                *[line for command in ['GT', 'GT start 46'] for line in [
+                    command, 'sleep 50m',
+                    "call assert_equal(['IN PR'], getbufline(gt#ui#GetState().typing_buf, 1, '$'))",
+                    'GT stop']],
+            ], env, vim)
+
+    def test_plain_keys_are_accepted_for_typographic_characters(self):
+        source = '“Yes”—café’s'
+        for typed, correct in [('"Yes"-cafe\'s', 12), (source, 12), ('"Yes"-cafe`s', 11), ("'Yes'_cafe's", 9)]:
+            with self.subTest(typed=typed), tempfile.TemporaryDirectory() as name:
+                self.run_vim(Path(name), [
+                    f'call gt#engine#Start(1, {json.dumps(source, ensure_ascii=False)}, 0)',
+                    f'call setbufline(gt#ui#GetState().typing_buf, 1, {json.dumps(typed, ensure_ascii=False)})',
+                    'call gt#engine#OnTextChanged()',
+                    f'call assert_equal({correct}, gt#engine#GetState().stats.rel_correct)',
+                ])
 
 
 if __name__ == '__main__':

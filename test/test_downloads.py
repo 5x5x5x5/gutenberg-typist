@@ -27,6 +27,8 @@ if url.startswith("https://search.invalid/books?"):
         "text/plain; charset=us-ascii": "https://files.invalid/book.zip",
         "application/epub+zip": "https://files.invalid/book.epub"}}]}))
     sys.exit(0)
+if mode == "mirror" and not url.startswith("https://mirror.invalid/"):
+    sys.exit(22)
 if mode == "http":
     sys.stdout.write("partial error body")
     sys.exit(22)
@@ -52,7 +54,7 @@ def run(mode, vim_body, with_curl=True):
         script.write_text(
             "set rtp^=" + str(ROOT) + "\n"
             + "let g:gt_data_dir = " + json.dumps(str(tmp / "data")) + "\n"
-            + "call gt#config#Apply({'gutenberg': {'search_url': 'https://search.invalid/books', 'book_url': 'https://fallback.invalid/%d/%d'}})\n"
+            + "call gt#config#Apply({'gutenberg': {'search_url': 'https://search.invalid/books', 'book_url': 'https://fallback.invalid/%d/%d', 'mirror_url': 'https://mirror.invalid/%d/%d'}})\n"
             + vim_body.replace("RESULT_PATH", json.dumps(str(result)))
             + "\nqa!\n",
             encoding="utf-8",
@@ -149,7 +151,27 @@ call writefile([json_encode(g:answer)], RESULT_PATH)
                 self.assertTrue(results["err"])
                 self.assertEqual(results["callback_count"], 1)
                 self.assertIsNone(results["cached"])
-                self.assertEqual(urls, ["https://fallback.invalid/51/51"])
+                self.assertEqual(urls, ["https://fallback.invalid/51/51", "https://mirror.invalid/51/51"])
+
+    def test_failed_download_falls_back_to_the_mirror(self):
+        results, urls = run(
+            "mirror",
+            r'''
+let g:done = 0
+let g:answer = {}
+call gt#gutenberg#DownloadWithMetadata(54, {'download_url': 'https://files.invalid/54.txt'}, {value, err -> execute("let g:answer.text = value | let g:answer.err = err | let g:done += 1")})
+while g:done < 1 | sleep 10m | endwhile
+sleep 50m
+let g:answer.callback_count = g:done
+let g:answer.cached = gt#storage#LoadBookText(54)
+call writefile([json_encode(g:answer)], RESULT_PATH)
+''',
+        )
+        self.assertEqual(results["text"], "hello book")
+        self.assertIsNone(results["err"])
+        self.assertEqual(results["callback_count"], 1)
+        self.assertEqual(results["cached"], "hello book")
+        self.assertEqual(urls, ["https://files.invalid/54.txt", "https://mirror.invalid/54/54"])
 
     def test_cache_write_failure_is_reported(self):
         results, _urls = run(

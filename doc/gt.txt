@@ -24,11 +24,15 @@ CONTENTS                                                         *gt-contents*
 - Vim 8.2 or newer (popups, text properties, jobs)
 - `curl` on $PATH (book search and download)
 
-On first start the plugin downloads A Christmas Carol in the background, so
-|:GT-library| always has something to type offline.
+A Christmas Carol ships with the plugin, so there is always something to
+type offline.
 
 ==============================================================================
 2. COMMANDS                                              *gt-commands* *:GT*
+
+:GT
+    Carry on with the book you typed most recently. The first time, this
+    opens the bundled A Christmas Carol.
 
 :GT search {query}                                                *:GT-search*
     Search Project Gutenberg (via gutendex) and pick a book from the
@@ -37,7 +41,10 @@ On first start the plugin downloads A Christmas Carol in the background, so
     per-character feedback, your typing buffer on the right.
 
 :GT start {book_id}                                                *:GT-start*
-    Start typing a book directly by its Gutenberg id.
+    Type a book directly by its Gutenberg id. If the book is already in
+    progress you are asked whether to continue or start over; every other
+    command continues without asking. If the main site is down the book
+    is fetched from Project Gutenberg's mirror.
 
 :GT resume                                                        *:GT-resume*
     Pick up where you left off. With one in-progress book it resumes
@@ -143,8 +150,11 @@ for saved progress and Vim highlighting. Accuracy is correct final characters
 the configured rolling window.
 
 Books keep their original typography: em dashes, curly quotes, accented
-words. Type them with Vim's built-in |digraphs|: in insert mode press
-CTRL-K and two characters. The most common in Gutenberg texts:
+words. Plain keys are accepted for them: ' and " for curly quotes, - for a
+dash, the bare letter for an accented one.
+
+To type the real characters use Vim's built-in |digraphs|: in insert mode
+press CTRL-K and two characters. The most common in Gutenberg texts:
 
     —  CTRL-K -M        '  CTRL-K '9        é  CTRL-K e'
     –  CTRL-K -N        "  CTRL-K "6        è  CTRL-K e!

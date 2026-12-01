@@ -1,6 +1,10 @@
 let s:idle = {'active': v:false, 'finalizing': v:false}
 let s:state = copy(s:idle)
 
+" Plain keys accepted for characters that otherwise need a digraph.
+let s:fancy = '‘’‚‛“”„—–‐‑−àáâãäåçèéêëìíîïñòóôõöùúûüýÿÀÁÂÃÄÅÇÈÉÊËÌÍÎÏÑÒÓÔÕÖÙÚÛÜÝ'
+let s:plain = "''''\"\"\"-----aaaaaaceeeeiiiinooooouuuuyyAAAAAACEEEEIIIINOOOOOUUUUY"
+
 function! gt#engine#IsActive() abort
   return s:state.active
 endfunction
@@ -78,6 +82,7 @@ function! gt#engine#Start(book_id, source_text, resume_offset) abort
   endif
   let s:state.last_changedtick = getbufvar(l:ui.typing_buf, 'changedtick')
   call s:Render()
+  startinsert!
 
   " Register autocmds
   augroup GTEngine
@@ -133,7 +138,8 @@ function! gt#engine#OnTextChanged() abort
         \ len(s:state.typed_chars), l:typed_len)
   let l:correct_by_pos = l:common > 0 ? s:state.correct_by_pos[: l:common - 1] : []
   for l:i in range(l:common, l:typed_len - 1)
-    let l:ok = l:typed_chars[l:i] ==# get(s:state.source_tail, l:i, '')
+    let l:want = get(s:state.source_tail, l:i, '')
+    let l:ok = l:typed_chars[l:i] ==# l:want || l:typed_chars[l:i] ==# tr(l:want, s:fancy, s:plain)
     call add(l:correct_by_pos, l:ok)
     if !l:ok
       " Keyed by 1-based position in the whole book.
@@ -313,6 +319,7 @@ function! gt#engine#Stop() abort
   endif
 
   " Close UI
+  stopinsert
   call gt#ui#Close()
 
   let s:state = copy(s:idle)

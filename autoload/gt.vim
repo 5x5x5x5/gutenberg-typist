@@ -2,26 +2,25 @@ function! gt#Setup(opts) abort
   call gt#config#Apply(a:opts)
 endfunction
 
-" Fetched on first run, so a fresh install proves it can reach Project
-" Gutenberg and there is always something to type offline.
+" Bundled public-domain text, copied into the library so there is always
+" something to type, offline, from the first :GT.
 let s:starter = {'id': 46, 'title': 'A Christmas Carol', 'author': 'Dickens, Charles'}
+let s:starter_file = expand('<sfile>:p:h:h') . '/starter/a-christmas-carol.txt'
 
-function! gt#FetchStarter() abort
-  if empty(gt#storage#ListCachedBooks())
-    call gt#gutenberg#DownloadWithMetadata(s:starter.id, s:starter, function('s:OnStarter'))
+function! s:InstallStarter() abort
+  if gt#storage#BookTextSize(s:starter.id) < 0 && filereadable(s:starter_file)
+    call gt#storage#SaveBookText(s:starter.id, join(readfile(s:starter_file), "\n"))
+    call gt#storage#SaveBookMetadata(s:starter.id, s:starter)
   endif
 endfunction
 
-function! s:OnStarter(_text, err) abort
-  echomsg a:err is v:null
-        \ ? 'GT: ' . s:starter.title . ' is ready to type — :GT library'
-        \ : 'GT: Could not fetch a starter book: ' . a:err
-endfunction
-
 function! gt#Command(...) abort
-  let l:subcmd = a:1
+  call s:InstallStarter()
+  let l:subcmd = get(a:000, 0, '')
 
-  if l:subcmd ==# 'search'
+  if l:subcmd ==# ''
+    call s:Continue()
+  elseif l:subcmd ==# 'search'
     let l:query = join(a:000[1:], ' ')
     if l:query ==# ''
       echohl WarningMsg | echomsg 'GT: Usage: :GT search <query>' | echohl None
@@ -95,6 +94,7 @@ endfunction
 function! s:OnSearchResults(results, err) abort
   if a:err isnot v:null
     echohl ErrorMsg | echomsg 'GT: Search failed: ' . a:err | echohl None
+    echomsg 'GT: If you know the book''s Gutenberg number, use :GT start <number>'
     return
   endif
   if a:results is v:null || empty(a:results)
@@ -121,48 +121,60 @@ function! s:OnSearchSelect(item, _idx) abort
         \})
 endfunction
 
-function! s:StartWithMetadata(book_id, metadata) abort
+" Books continue from where they were left. Only an explicit :GT start
+" (a:ask) offers to begin a book in progress again.
+function! s:StartWithMetadata(book_id, metadata, ...) abort
   echomsg 'GT: Loading book ' . a:book_id . '...'
 
   call gt#gutenberg#DownloadWithMetadata(a:book_id, a:metadata,
-        \ function('s:OnBookDownloaded', [a:book_id]))
+        \ function('s:OnBookDownloaded', [a:book_id, get(a:000, 0, 0)]))
 endfunction
 
-function! s:OnBookDownloaded(book_id, text, err) abort
+function! s:OnBookDownloaded(book_id, ask, text, err) abort
   if a:err isnot v:null
     echohl ErrorMsg | echomsg 'GT: Download failed: ' . a:err | echohl None
     return
   endif
 
-  " Check for existing session
   let l:session = gt#storage#LoadSession(a:book_id)
-  let l:offset = 0
-  if l:session isnot v:null && has_key(l:session, 'offset') && l:session.offset > 0
-    let l:answer = confirm(
-          \ 'Resume from previous session? (offset: ' . l:session.offset . ')',
-          \ "&Yes\n&No\n&Reset", 1)
-    if l:answer == 1
-      let l:offset = l:session.offset
-    elseif l:answer == 3
-      call gt#storage#SaveSession(a:book_id, {'book_id': a:book_id, 'offset': 0})
-    endif
+  let l:offset = type(l:session) == v:t_dict ? get(l:session, 'offset', 0) : 0
+  if a:ask && l:offset > 0
+        \ && confirm('Book ' . a:book_id . ' is in progress.', "&Continue\n&Start over", 1) == 2
+    let l:offset = 0
   endif
 
   call gt#engine#Start(a:book_id, a:text, l:offset)
 endfunction
 
 function! s:Start(book_id) abort
-  call s:StartWithMetadata(a:book_id, v:null)
+  call s:StartWithMetadata(a:book_id, v:null, 1)
+endfunction
+
+" Plain :GT — carry on with the most recent book, or open the bundled one.
+function! s:Continue() abort
+  if !gt#engine#IsActive()
+    let l:items = s:InProgress()
+    call s:StartWithMetadata(empty(l:items) ? s:starter.id : l:items[0].id, v:null)
+  endif
 endfunction
 
 function! s:Resume() abort
+  let l:items = s:InProgress()
+  if empty(l:items)
+    echohl WarningMsg | echomsg 'GT: No previous session found' | echohl None
+  elseif len(l:items) == 1
+    call s:StartWithMetadata(l:items[0].id, v:null)
+  else
+    call gt#ui#OpenPicker('Resume', l:items,
+          \ function('s:FormatResumeItem'),
+          \ function('s:OnResumeSelect'))
+  endif
+endfunction
+
+" Books with saved progress, most recently typed first.
+function! s:InProgress() abort
   let l:sessions = gt#storage#ListSessions()
   call filter(l:sessions, 'type(v:val) == v:t_dict && get(v:val, "offset", 0) > 0')
-  if empty(l:sessions)
-    echohl WarningMsg | echomsg 'GT: No previous session found' | echohl None
-    return
-  endif
-
   let l:items = []
   for [l:book_id, l:sess] in items(l:sessions)
     let l:meta = gt#storage#LoadBookMetadata(l:book_id)
@@ -177,16 +189,7 @@ function! s:Resume() abort
           \ 'last_active': get(l:sess, 'last_active', 0),
           \})
   endfor
-
-  if len(l:items) == 1
-    call s:StartWithMetadata(l:items[0].id, v:null)
-    return
-  endif
-
-  call sort(l:items, {a, b -> b.last_active - a.last_active})
-  call gt#ui#OpenPicker('Resume', l:items,
-        \ function('s:FormatResumeItem'),
-        \ function('s:OnResumeSelect'))
+  return sort(l:items, {a, b -> b.last_active - a.last_active})
 endfunction
 
 function! s:FormatResumeItem(item, idx) abort

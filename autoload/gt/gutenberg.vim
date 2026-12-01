@@ -114,13 +114,23 @@ function! s:DownloadUrl(book_id, url, Callback) abort
     return
   endif
 
-  let l:cfg = gt#config#Get()
-  let l:url = a:url !=# '' ? a:url : printf(l:cfg.gutenberg.book_url, a:book_id, a:book_id)
-
-  call gt#util#Curl([l:url], function('s:OnDownloadResult', [a:book_id, a:Callback]))
+  " Try the given (or default) URL, then Project Gutenberg's mirror.
+  let l:cfg = gt#config#Get().gutenberg
+  call s:Fetch(a:book_id, [
+        \ a:url !=# '' ? a:url : printf(l:cfg.book_url, a:book_id, a:book_id),
+        \ printf(l:cfg.mirror_url, a:book_id, a:book_id)], a:Callback)
 endfunction
 
-function! s:OnDownloadResult(book_id, Callback, body, err) abort
+function! s:Fetch(book_id, urls, Callback) abort
+  call gt#util#Curl([a:urls[0]],
+        \ function('s:OnDownloadResult', [a:book_id, a:urls[1:], a:Callback]))
+endfunction
+
+function! s:OnDownloadResult(book_id, fallbacks, Callback, body, err) abort
+  if a:err isnot v:null && !empty(a:fallbacks)
+    call s:Fetch(a:book_id, a:fallbacks, a:Callback)
+    return
+  endif
   if a:err isnot v:null
     call a:Callback(v:null, a:err)
     return

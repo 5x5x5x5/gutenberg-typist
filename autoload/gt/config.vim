@@ -3,6 +3,7 @@ let s:defaults = {
       \ 'gutenberg': {
       \   'search_url': 'https://gutendex.com/books',
       \   'book_url': 'https://www.gutenberg.org/cache/epub/%d/pg%d.txt',
+      \   'mirror_url': 'https://gutenberg.pglaf.org/cache/epub/%d/pg%d.txt',
       \ },
       \ 'highlights': {
       \   'correct': 'GTCorrect',
