@@ -211,8 +211,18 @@ function! s:LogPath() abort
 endfunction
 
 function! s:RawLog() abort
-  let l:data = s:ReadJson(s:LogPath())
-  return type(l:data) == v:t_list ? l:data : []
+  let l:path = s:LogPath()
+  let l:data = s:ReadJson(l:path)
+  if type(l:data) == v:t_list
+    return l:data
+  endif
+  " Unreadable log: set it aside so the next append cannot overwrite the
+  " history it may still hold.
+  let l:aside = l:path . '.corrupt.' . localtime()
+  if getfsize(l:path) > 0 && rename(l:path, l:aside) == 0
+    echohl WarningMsg | echomsg 'GT: Session log was unreadable; kept as ' . l:aside | echohl None
+  endif
+  return []
 endfunction
 
 " One-time v0 counter migration (SPEC §9): one legacy record per machine,
@@ -578,7 +588,8 @@ function! gt#storage#ListCachedBooks() abort
   for l:dir in l:dirs
     let l:id = fnamemodify(l:dir, ':t')
     let l:meta = gt#storage#LoadBookMetadata(l:id)
-    if l:meta isnot v:null
+    " Metadata is saved before the download, so require the text too.
+    if type(l:meta) == v:t_dict && filereadable(l:dir . '/text.txt')
       let l:meta.id = l:id
       call add(l:books, l:meta)
     endif

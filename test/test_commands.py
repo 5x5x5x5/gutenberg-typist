@@ -1,4 +1,4 @@
-"""Core command and optional companion integration, without network access."""
+"""Core commands and :GT publish, without network access."""
 import json
 import os
 from pathlib import Path
@@ -26,21 +26,20 @@ class CommandTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0,
                          (result_file.read_text() if result_file.exists() else '') + result.stderr)
 
-    def test_unicode_queries_and_optional_command_boundary(self):
+    def test_unicode_queries_and_every_command_is_a_gt_subcommand(self):
         with tempfile.TemporaryDirectory() as name:
             self.run_vim(Path(name), [
                 "call assert_equal('caf%C3%A9%20%E2%80%94', gt#util#UriEncode('café —'))",
                 "call assert_equal('', gt#util#UriEncode(''))",
-                "call assert_equal(0, exists(':GTGuildPublish'))",
-                "call assert_equal(-1, index(gt#Complete('', 'GT ', 3), 'publish'))",
-                'runtime extras/guild/plugin/gt_guild.vim',
-                "call assert_equal(2, exists(':GTGuildPublish'))",
+                "call assert_equal(['GT'], getcompletion('GT', 'command'))",
+                "call assert_true(index(gt#Complete('', 'GT ', 3), 'publish') >= 0)",
             ])
 
-    def test_companion_reports_failed_transport_and_malformed_response(self):
+    def test_publish_reports_failed_transport_and_rejected_upload(self):
         for status, body, expected in [
-            (22, '{"rank":1,"total_users":1,"best_wpm":1}', 'curl exited with status 22'),
-            (0, '{"unexpected":true}', 'invalid guild response'),
+            (22, '{"new_sessions":1}', 'Publish failed: curl failed (exit 22)'),
+            (0, '{"error":"bad token"}', 'Publish failed: bad token'),
+            (0, 'not json', 'Publish failed: unexpected response'),
         ]:
             with self.subTest(status=status), tempfile.TemporaryDirectory() as name:
                 directory = Path(name)
@@ -50,14 +49,38 @@ class CommandTests(unittest.TestCase):
                 executable.chmod(0o755)
                 env = dict(os.environ, PATH=str(directory) + os.pathsep + os.environ['PATH'])
                 self.run_vim(directory, [
-                    'runtime extras/guild/plugin/gt_guild.vim',
                     "let g:gt_hub_url = 'https://guild.invalid'",
                     "let g:gt_hub_token = 'fake-test-token'",
                     "call gt#storage#SaveSession(1, {'offset': 1})",
-                    'GTGuildPublish', 'sleep 500m',
+                    'GT publish', 'sleep 500m',
                     f"call assert_match('{expected}', execute('messages'))",
                     "call assert_notmatch('GT: Published', execute('messages'))",
                 ], env)
+
+    def test_starter_book_is_fetched_once_and_reports_failure(self):
+        book = ('*** START OF THE PROJECT GUTENBERG EBOOK ***\\nMarley was dead\\n'
+                '*** END OF THE PROJECT GUTENBERG EBOOK ***')
+        for status, expected in [(0, 'A Christmas Carol is ready'),
+                                 (6, 'Could not fetch a starter book: curl: (6) no host')]:
+            with self.subTest(status=status), tempfile.TemporaryDirectory() as name:
+                directory = Path(name)
+                executable = directory / 'curl'
+                executable.write_text(
+                    '#!/usr/bin/env python3\nimport sys\n'
+                    f'open({str(directory / "calls")!r}, "a").write(sys.argv[-1] + "\\n")\n'
+                    f'if {status}: sys.exit(print("curl: (6) no host", file=sys.stderr) or {status})\n'
+                    f'print("{book}")\n')
+                executable.chmod(0o755)
+                env = dict(os.environ, PATH=str(directory) + os.pathsep + os.environ['PATH'])
+                self.run_vim(directory, [
+                    'call gt#FetchStarter()', 'sleep 500m',
+                    f"call assert_match('{expected}', execute('messages'))",
+                    'call gt#FetchStarter()', 'sleep 500m',
+                    f"call assert_equal({1 if status else 0}, empty(gt#storage#ListCachedBooks()))",
+                    *([] if status else ["call assert_equal('Marley was dead', gt#storage#LoadBookText(46))"]),
+                ], env)
+                calls = (directory / 'calls').read_text().splitlines()
+                self.assertEqual(calls, ['https://www.gutenberg.org/cache/epub/46/pg46.txt'] * (2 if status else 1))
 
 
 if __name__ == '__main__':

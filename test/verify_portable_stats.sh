@@ -293,23 +293,23 @@ export PATH="$T/bin:$PATH"
 export GT_HUB_CAPTURE="$T/hub-capture"
 run_vim "$T/homeA" machA \
   "runtime plugin/gt.vim" \
-  "runtime extras/guild/plugin/gt_guild.vim | let g:gt_hub_url='https://guild.invalid'" \
+  "let g:gt_hub_url='https://guild.invalid'" \
   "let g:gt_hub_token='gt_testtoken'" \
   "redir! > $T/c21" \
-  "GTGuildPublish" \
-  "let i=0 | while i < 50 && !exists('g:gt_hub_last') | sleep 100m | let i+=1 | endwhile" \
+  "GT publish" \
+  "let i=0 | while i < 50 && execute('messages') !~# 'Published' | sleep 100m | let i+=1 | endwhile" \
   "redir END"
 check "publish sends the bearer token"        "$T/hub-capture" '^AUTH:Bearer gt_testtoken$'
 check "publish posts a schema-1 bundle"       "$T/hub-capture" '"schema":1'
 check "publish body carries session records"  "$T/hub-capture" '"machA"'
-check "publish echoes rank + new sessions"    "$T/c21" 'Published 3 new session\(s\) — #1 of 3 \(best 72 wpm\)'
+check "publish echoes new sessions"           "$T/c21" 'Published 3 new session\(s\)'
 run_vim "$T/homeA" machA \
   "runtime plugin/gt.vim" \
-  "runtime extras/guild/plugin/gt_guild.vim | let g:gt_hub_url='https://guild.invalid'" \
+  "let g:gt_hub_url='https://guild.invalid'" \
   "redir! > $T/c22" \
-  "GTGuildPublish" \
+  "GT publish" \
   "redir END"
-check "publish without token points at account" "$T/c22" 'Set g:gt_hub_token first'
+check "publish without token asks for it"     "$T/c22" 'Set g:gt_hub_url and g:gt_hub_token first'
 
 echo
 echo "=== $PASS passed, $FAIL failed (work dir: $T) ==="

@@ -21,4 +21,9 @@ augroup GTHighlights
   autocmd ColorScheme * call s:DefineHighlights()
 augroup END
 
+augroup GTStarter
+  autocmd!
+  autocmd VimEnter * ++once call timer_start(0, {-> gt#FetchStarter()})
+augroup END
+
 command! -nargs=+ -complete=customlist,gt#Complete GT call gt#Command(<f-args>)

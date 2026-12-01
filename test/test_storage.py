@@ -69,6 +69,20 @@ class StorageReliability(unittest.TestCase):
                 "if len(v:errors) | cquit | endif",
             ])
 
+    def test_unreadable_session_log_is_set_aside_not_overwritten(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            data_dir = Path(temp) / "state"
+            data_dir.mkdir()
+            truncated = '[{"id": "years-of-history'
+            (data_dir / "session_log.json").write_text(truncated, encoding="utf-8")
+            self.run_vim(data_dir, [
+                "call assert_true(gt#storage#AppendSessionRecord({'id': 'new'}))",
+                "call assert_equal(1, len(gt#storage#LoadSessionLog()))",
+                "if len(v:errors) | cquit | endif",
+            ])
+            aside, = data_dir.glob("session_log.json.corrupt.*")
+            self.assertEqual(aside.read_text(encoding="utf-8").strip(), truncated)
+
     def test_import_rejects_malformed_records_and_progress_container(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
             data_dir = Path(temp) / "state"

@@ -2,6 +2,22 @@ function! gt#Setup(opts) abort
   call gt#config#Apply(a:opts)
 endfunction
 
+" Fetched on first run, so a fresh install proves it can reach Project
+" Gutenberg and there is always something to type offline.
+let s:starter = {'id': 46, 'title': 'A Christmas Carol', 'author': 'Dickens, Charles'}
+
+function! gt#FetchStarter() abort
+  if empty(gt#storage#ListCachedBooks())
+    call gt#gutenberg#DownloadWithMetadata(s:starter.id, s:starter, function('s:OnStarter'))
+  endif
+endfunction
+
+function! s:OnStarter(_text, err) abort
+  echomsg a:err is v:null
+        \ ? 'GT: ' . s:starter.title . ' is ready to type — :GT library'
+        \ : 'GT: Could not fetch a starter book: ' . a:err
+endfunction
+
 function! gt#Command(...) abort
   let l:subcmd = a:1
 
@@ -49,13 +65,15 @@ function! gt#Command(...) abort
     else
       echohl ErrorMsg | echomsg 'GT: ' . l:res.msg | echohl None
     endif
+  elseif l:subcmd ==# 'publish'
+    call gt#hub#Publish()
   else
     echohl ErrorMsg | echomsg 'GT: Unknown command: ' . l:subcmd | echohl None
   endif
 endfunction
 
 function! gt#Complete(arglead, cmdline, cursorpos) abort
-  let l:subcmds = ['search', 'start', 'resume', 'stop', 'stats', 'library', 'export', 'import']
+  let l:subcmds = ['search', 'start', 'resume', 'stop', 'stats', 'library', 'export', 'import', 'publish']
   let l:before = strpart(a:cmdline, 0, a:cursorpos)
   let l:parts = split(l:before, '\s\+')
   " Still typing the subcommand itself (no space after it yet)

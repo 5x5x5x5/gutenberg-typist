@@ -23,10 +23,12 @@ git clone https://github.com/5x5x5x5/gutenberg-typist \
   ~/.vim/pack/plugins/start/gutenberg-typist
 ```
 
-Restart Vim, then try it:
+Restart Vim. On first start the plugin downloads *A Christmas Carol* in the
+background, so you can check everything works and always have a book to type
+offline:
 
 ```vim
-:GT search pride prejudice
+:GT library
 ```
 
 For `:help gt`, generate the help tags once:
@@ -66,6 +68,7 @@ No `Setup()` call is needed — the plugin loads itself. Only call
 | `:GT library` | Browse previously downloaded books |
 | `:GT export [file]` | Export stats and book progress to a portable bundle |
 | `:GT import <file>` | Merge a bundle exported on another machine |
+| `:GT publish` | Upload your stats to a typist guild board |
 
 ### Quick start
 
@@ -74,6 +77,8 @@ No `Setup()` call is needed — the plugin loads itself. Only call
 ```
 
 Select a book from the picker, and start typing. Characters in the source pane turn green when correct, red when wrong. Press `:GT stop` to save and quit, `:GT resume` to continue later.
+
+Resuming opens an empty typing pane at the line where you stopped; text from earlier sessions stays green in the source pane.
 
 ### Special characters
 
@@ -160,21 +165,17 @@ existing machine starts a fresh record, and the old history stays under
 the previous name (totals remain correct, shown as an extra machine in
 `:GT stats`).
 
-## The optional leaderboard companion
+## Publishing to a guild board
 
-The core plugin exports portable bundles. Upload one on your guild board's
-`/account` page, or enable the bundled companion for uploads from Vim:
+`:GT publish` uploads the same bundle `:GT export` writes. Set the URL and
+token from your board's `/account` page first:
 
 ```vim
-runtime extras/guild/plugin/gt_guild.vim
 let g:gt_hub_url = 'https://your-guild.example'
 let g:gt_hub_token = 'gt_...'
 ```
 
-Use the URL and token supplied by your board, then run `:GTGuildPublish`.
-This replaces the former core `:GT publish` command. Publishing remains
-idempotent: the guild merges immutable records by id. See
-[the companion instructions](extras/guild/README.md).
+Publishing is idempotent: the guild merges immutable records by id.
 
 ## Development
 

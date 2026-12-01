@@ -1,23 +1,12 @@
-let s:state = {
-      \ 'active': v:false,
-      \ 'book_id': v:null,
-      \ 'source_text': '',
-      \ 'source_lines': [],
-      \ 'stats': {},
-      \ 'prev_typed_len': 0,
-      \ 'resume_offset': 0,
-      \ 'checkpoint_timer': v:null,
-      \ 'typed_chars': [],
-      \ 'typed_text': '',
-      \ 'correct_by_pos': [],
-      \ 'finalizing': v:false,
-      \ 'snapshot_offset': 0,
-      \ 'dirty': v:false,
-      \ 'last_changedtick': -1,
-      \}
+let s:idle = {'active': v:false, 'finalizing': v:false}
+let s:state = copy(s:idle)
 
 function! gt#engine#IsActive() abort
   return s:state.active
+endfunction
+
+function! gt#engine#GetState() abort
+  return s:state
 endfunction
 
 function! s:CommonPrefix(old, new, old_len, new_len) abort
@@ -39,67 +28,56 @@ function! s:CommonPrefix(old, new, old_len, new_len) abort
   return l:lo
 endfunction
 
-function! gt#engine#GetState() abort
-  return s:state
-endfunction
-
 function! gt#engine#Start(book_id, source_text, resume_offset) abort
   if s:state.active
     call gt#engine#Stop()
   endif
 
   let l:source_lines = gt#util#SplitLines(a:source_text)
-  let l:flat_source = gt#util#FlattenLines(l:source_lines)
   let l:line_offsets = [0]
   for l:line in l:source_lines
     call add(l:line_offsets, l:line_offsets[-1] + strchars(l:line) + 1)
   endfor
 
+  " The typing buffer holds only this session's text, so per-keystroke work
+  " does not grow with the position in the book. It starts at the source
+  " line containing the resume point ("origin", a character offset), with
+  " the already-typed part of that line pre-filled from the source.
+  let l:done = strpart(a:source_text, 0, a:resume_offset)
+  let l:partial = strpart(l:done, strridx(l:done, "\n") + 1)
+  let l:partial_chars = split(l:partial, '\zs')
+
   let s:state = {
         \ 'active': v:true,
+        \ 'finalizing': v:false,
         \ 'book_id': a:book_id,
-        \ 'source_text': l:flat_source,
-        \ 'source_chars': split(l:flat_source, '\zs'),
-        \ 'line_offsets': l:line_offsets,
+        \ 'source_text': a:source_text,
         \ 'source_lines': l:source_lines,
+        \ 'line_offsets': l:line_offsets,
+        \ 'origin': strchars(l:done) - len(l:partial_chars),
+        \ 'source_tail': split(strpart(a:source_text, strlen(l:done) - strlen(l:partial)), '\zs'),
         \ 'stats': gt#stats#New(),
         \ 'prev_typed_len': 0,
-        \ 'resume_offset': a:resume_offset,
-          \ 'checkpoint_timer': v:null,
-        \ 'typed_chars': [],
-        \ 'typed_text': '',
-        \ 'correct_by_pos': [],
-          \ 'finalizing': v:false,
-        \ 'snapshot_offset': strlen(strpart(l:flat_source, 0, min([a:resume_offset, strlen(l:flat_source)]))),
+        \ 'typed_text': l:partial,
+        \ 'typed_chars': l:partial_chars,
+        \ 'correct_by_pos': repeat([1], len(l:partial_chars)),
+        \ 'checkpoint_timer': v:null,
         \ 'dirty': v:false,
         \ 'last_changedtick': -1,
         \ 'session_uuid': gt#util#Uuid4(),
         \ 'session_date': strftime('%Y-%m-%d'),
         \}
-  let s:state.stats.resume_base = strchars(strpart(l:flat_source, 0, a:resume_offset))
+  let s:state.stats.resume_base = strchars(l:done)
 
-  " Open UI
   call gt#ui#Open(l:source_lines)
-
   let l:ui = gt#ui#GetState()
 
-  " Apply initial untyped highlights
-  let [l:top, l:bot] = gt#ui#GetVisibleRange()
-  call gt#highlight#Apply(l:ui.source_buf, l:source_lines, 0, {}, l:top, l:bot)
-
-  " If resuming, pre-fill typed text
-  if a:resume_offset > 0
-    let l:resume_text = strpart(l:flat_source, 0, a:resume_offset)
-    let l:resume_lines = gt#util#SplitLines(l:resume_text)
-    call setbufvar(l:ui.typing_buf, '&modifiable', 1)
-    call setbufline(l:ui.typing_buf, 1, l:resume_lines)
-    " Move cursor to end
-    let l:last_line = len(l:resume_lines)
-    if l:last_line > 0
-      let l:last_col = strlen(l:resume_lines[l:last_line - 1]) + 1
-      call win_execute(l:ui.typing_win, 'call cursor(' . l:last_line . ', ' . l:last_col . ')')
-    endif
+  if l:partial !=# ''
+    call setbufline(l:ui.typing_buf, 1, l:partial)
+    call win_execute(l:ui.typing_win, 'call cursor(1, ' . (strlen(l:partial) + 1) . ')')
   endif
+  let s:state.last_changedtick = getbufvar(l:ui.typing_buf, 'changedtick')
+  call s:Render()
 
   " Register autocmds
   augroup GTEngine
@@ -112,14 +90,8 @@ function! gt#engine#Start(book_id, source_text, resume_offset) abort
   autocmd GTEngine VimLeavePre * call gt#engine#Stop()
 
   " Periodic checkpoint avoids one timer reset per keystroke.
-  let l:cfg = gt#config#Get()
-  let s:state.checkpoint_timer = timer_start(max([l:cfg.save_interval_ms, 1]),
+  let s:state.checkpoint_timer = timer_start(max([gt#config#Get().save_interval_ms, 1]),
         \ function('s:Checkpoint'), {'repeat': -1})
-
-  " Trigger initial display for resume
-  if a:resume_offset > 0
-    call timer_start(0, {-> gt#engine#OnTextChanged()})
-  endif
 endfunction
 
 function! s:OnBufLeave() abort
@@ -139,59 +111,49 @@ function! s:StopIfCurrent(id) abort
 endfunction
 
 function! gt#engine#OnTextChanged() abort
-  if !s:state.active || !bufexists(gt#ui#GetState().typing_buf)
+  let l:ui = gt#ui#GetState()
+  if !s:state.active || !bufexists(l:ui.typing_buf)
     return
   endif
-
-  let l:ui = gt#ui#GetState()
   let l:changedtick = getbufvar(l:ui.typing_buf, 'changedtick')
   if l:changedtick == s:state.last_changedtick
     return
   endif
   let s:state.last_changedtick = l:changedtick
-
-  " Read all typed text and flatten
-  let l:typed_lines = getbufline(l:ui.typing_buf, 1, '$')
-  let l:typed_text = gt#util#FlattenLines(l:typed_lines)
-  let l:typed_chars = split(l:typed_text, '\zs')
-  let l:typed_len = len(l:typed_chars)
-  let s:state.snapshot_offset = strlen(l:typed_text)
   let s:state.dirty = v:true
 
-  let l:source = s:state.source_text
-  let l:source_chars = s:state.source_chars
-  let l:source_len = len(l:source_chars)
+  let l:typed_text = gt#util#FlattenLines(getbufline(l:ui.typing_buf, 1, '$'))
+  let l:typed_chars = split(l:typed_text, '\zs')
+  let l:typed_len = len(l:typed_chars)
+  let l:origin = s:state.origin
 
-  " Character-by-character comparison
   " Compare only the changed suffix. Arbitrary edits are handled by finding
   " the longest unchanged prefix against the previous transcript.
-  let l:old_len = len(s:state.typed_chars)
-  let l:common = s:CommonPrefix(s:state.typed_text, l:typed_text, l:old_len, l:typed_len)
+  let l:common = s:CommonPrefix(s:state.typed_text, l:typed_text,
+        \ len(s:state.typed_chars), l:typed_len)
   let l:correct_by_pos = l:common > 0 ? s:state.correct_by_pos[: l:common - 1] : []
-  let l:matches = {}
-  let l:i = l:common
-  while l:i < l:typed_len
-    let l:ok = l:i < l:source_len && l:typed_chars[l:i] ==# l:source_chars[l:i]
+  for l:i in range(l:common, l:typed_len - 1)
+    let l:ok = l:typed_chars[l:i] ==# get(s:state.source_tail, l:i, '')
     call add(l:correct_by_pos, l:ok)
     if !l:ok
-      let s:state.stats.ever_wrong[l:i + 1] = 1
+      " Keyed by 1-based position in the whole book.
+      let s:state.stats.ever_wrong[l:origin + l:i + 1] = 1
     endif
-    let l:i += 1
-  endwhile
+  endfor
   let s:state.typed_chars = l:typed_chars
   let s:state.typed_text = l:typed_text
   let s:state.correct_by_pos = l:correct_by_pos
 
-  " Update stats with session-relative counts: the resumed prefix is
-  " reconstructed from the source (so it always fully matches) and must not
+  " Update stats with session-relative counts: the pre-filled part of the
+  " resume line comes from the source (so it always matches) and must not
   " count as typed or correct — it would inflate lifetime chars and produce
   " fluke best_wpm values that max-merge never forgets.
-  let l:base = s:state.stats.resume_base
+  let l:base = s:state.stats.resume_base - l:origin
   let l:rel_typed = max([l:typed_len - l:base, 0])
   let l:rel_correct = count(l:correct_by_pos[l:base :], 1)
   let s:state.stats.corrections = 0
   for l:pos in keys(s:state.stats.ever_wrong)
-    let l:index = str2nr(l:pos) - 1
+    let l:index = str2nr(l:pos) - 1 - l:origin
     if l:index >= l:base && l:index < l:typed_len && l:correct_by_pos[l:index]
       let s:state.stats.corrections += 1
     endif
@@ -200,41 +162,45 @@ function! gt#engine#OnTextChanged() abort
         \ s:state.prev_typed_len, reltimefloat(reltime()))
   let s:state.prev_typed_len = l:rel_typed
 
+  call s:Render()
+endfunction
+
+" Scroll the source pane to the next character, highlight its visible lines
+" and refresh the statusline.
+function! s:Render() abort
+  let l:origin = s:state.origin
+  let l:offsets = s:state.line_offsets
+  let l:source_len = l:offsets[-1] - 1
+  " Book position (in characters) of the next character to type.
+  let l:typed_len = min([l:origin + len(s:state.typed_chars), l:source_len])
+
   " Sync source scroll first so highlights apply to the post-scroll
   " visible range (avoids a one-frame unhighlighted blip on scroll).
-  let l:byte_offset = strlen(strcharpart(l:source, 0, min([l:typed_len, l:source_len])))
-  let l:pos = gt#util#OffsetToPos(s:state.source_lines, l:byte_offset)
-  call gt#ui#SyncSourceScroll(l:pos[0])
-
-  " Apply highlights on visible range of source buffer
-  let [l:top, l:bot] = gt#ui#GetVisibleRange()
-  let l:line_base = s:state.line_offsets[min([l:top, len(s:state.source_lines)])]
-  for l:line_no in range(l:top, l:bot)
-    if l:line_no >= len(s:state.source_lines)
-      break
+  let [l:lo, l:hi] = [0, len(s:state.source_lines) - 1]
+  while l:lo < l:hi
+    let l:mid = (l:lo + l:hi + 1) / 2
+    if l:offsets[l:mid] <= l:typed_len
+      let l:lo = l:mid
+    else
+      let l:hi = l:mid - 1
     endif
-    let l:line_chars = split(s:state.source_lines[l:line_no], '\zs')
-    let l:ci = 0
-    while l:ci < len(l:line_chars)
-      let l:pos = l:line_base + l:ci + 1
-      if l:pos <= min([l:typed_len, l:source_len])
-        let l:matches[l:pos] = l:typed_chars[l:pos - 1] ==# l:source_chars[l:pos - 1]
-      endif
-      let l:ci += 1
-    endwhile
-    let l:line_base += len(l:line_chars) + 1
-  endfor
-  call gt#highlight#Apply(l:ui.source_buf, s:state.source_lines, l:typed_len, l:matches, l:top, l:bot)
+  endwhile
+  call gt#ui#SyncSourceScroll(l:lo)
 
-  " Calculate and display stats
-  let l:wpm = gt#stats#Wpm(s:state.stats)
-  let l:accuracy = gt#stats#Accuracy(s:state.stats)
-  let l:progress = 0.0
-  if l:source_len > 0
-    let l:progress = (l:typed_len * 100.0) / l:source_len
+  " Text before the origin was typed in earlier sessions: shown as correct.
+  let [l:top, l:bot] = gt#ui#GetVisibleRange()
+  let l:matches = {}
+  let l:last = min([l:offsets[l:bot + 1], l:typed_len])
+  if l:last > l:offsets[l:top]
+    for l:pos in range(l:offsets[l:top] + 1, l:last)
+      let l:matches[l:pos] = l:pos <= l:origin || s:state.correct_by_pos[l:pos - l:origin - 1]
+    endfor
   endif
-  call gt#ui#UpdateStatsDisplay(l:wpm, l:accuracy, l:progress)
+  call gt#highlight#Apply(gt#ui#GetState().source_buf, s:state.source_lines,
+        \ l:typed_len, l:matches, l:top, l:bot)
 
+  call gt#ui#UpdateStatsDisplay(gt#stats#Wpm(s:state.stats), gt#stats#Accuracy(s:state.stats),
+        \ l:source_len > 0 ? (l:typed_len * 100.0) / l:source_len : 0.0)
 endfunction
 
 function! s:Checkpoint(_timer) abort
@@ -247,13 +213,12 @@ function! s:Checkpoint(_timer) abort
   endif
 endfunction
 
+" The saved offset is a byte offset into the book text.
 function! s:SaveSession() abort
-  if s:state.book_id is v:null
-    return
-  endif
   return gt#storage#SaveSession(s:state.book_id, {
         \ 'book_id': s:state.book_id,
-        \ 'offset': s:state.snapshot_offset,
+        \ 'offset': strlen(strcharpart(s:state.source_text, 0,
+        \     s:state.origin + len(s:state.typed_chars))),
         \ 'total_chars_typed': s:state.stats.total_chars_typed,
         \ 'correct_chars': s:state.stats.correct_chars,
         \})
@@ -350,22 +315,7 @@ function! gt#engine#Stop() abort
   " Close UI
   call gt#ui#Close()
 
-  let s:state = {
-        \ 'active': v:false,
-        \ 'book_id': v:null,
-        \ 'source_text': '',
-        \ 'source_lines': [],
-        \ 'stats': {},
-        \ 'prev_typed_len': 0,
-        \ 'resume_offset': 0,
-          \ 'checkpoint_timer': v:null,
-        \ 'typed_text': '',
-        \ 'typed_chars': [],
-        \ 'finalizing': v:false,
-        \ 'snapshot_offset': 0,
-        \ 'dirty': v:false,
-        \ 'last_changedtick': -1,
-        \}
+  let s:state = copy(s:idle)
 
   echomsg l:msg
 endfunction

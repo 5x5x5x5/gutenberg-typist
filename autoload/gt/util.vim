@@ -6,24 +6,63 @@ function! gt#util#FlattenLines(lines) abort
   return join(a:lines, "\n")
 endfunction
 
-" Convert linear character offset to [line, col] (both 0-indexed)
-function! gt#util#OffsetToPos(lines, offset) abort
-  let l:remaining = a:offset
-  let l:i = 0
-  for l:line in a:lines
-    let l:len = strlen(l:line) + 1  " +1 for \n
-    if l:remaining < l:len
-      return [l:i, l:remaining]
+" Async curl. Callback(body, err) fires exactly once, after the process has
+" exited and its output is drained; err is v:null on success, otherwise
+" curl's own message. --fail turns HTTP 4xx/5xx into a nonzero exit.
+function! gt#util#Curl(args, Callback) abort
+  let l:ctx = {'out': '', 'err': '', 'Callback': a:Callback, 'done': 0, 'closed': 0, 'status': v:null}
+
+  function! l:ctx.on_out(_ch, msg) abort
+    let self.out .= a:msg
+  endfunction
+
+  function! l:ctx.on_err(_ch, msg) abort
+    let self.err .= a:msg
+  endfunction
+
+  function! l:ctx.on_close(_ch) abort
+    let self.closed = 1
+    call self.finish()
+  endfunction
+
+  function! l:ctx.on_exit(_job, code) abort
+    let self.status = a:code
+    call self.finish()
+  endfunction
+
+  function! l:ctx.finish() abort
+    if self.done || !self.closed || self.status is v:null
+      return
     endif
-    let l:remaining -= l:len
-    let l:i += 1
-  endfor
-  " Past the end
-  let l:last = len(a:lines)
-  if l:last == 0
-    return [0, 0]
-  endif
-  return [l:last - 1, strlen(a:lines[l:last - 1])]
+    let self.done = 1
+    let l:Cb = self.Callback
+    let l:out = self.out
+    let l:err = trim(self.err)
+    if self.status == 0
+      call timer_start(0, {-> l:Cb(l:out, v:null)})
+    else
+      let l:msg = l:err !=# '' ? l:err : 'curl failed (exit ' . self.status . ')'
+      call timer_start(0, {-> l:Cb(v:null, l:msg)})
+    endif
+  endfunction
+
+  try
+    let l:job = job_start(['curl', '-sSL', '--fail', '--max-time', '30'] + a:args, {
+          \ 'out_cb': l:ctx.on_out,
+          \ 'err_cb': l:ctx.on_err,
+          \ 'close_cb': l:ctx.on_close,
+          \ 'exit_cb': l:ctx.on_exit,
+          \ 'out_mode': 'raw',
+          \ 'err_mode': 'raw',
+          \})
+    if job_status(l:job) !=# 'fail'
+      return
+    endif
+  catch
+  endtry
+  let l:ctx.status = 127
+  let l:ctx.closed = 1
+  call l:ctx.finish()
 endfunction
 
 function! gt#util#UriEncode(str) abort

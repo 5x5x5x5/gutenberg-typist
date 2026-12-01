@@ -24,6 +24,9 @@ CONTENTS                                                         *gt-contents*
 - Vim 8.2 or newer (popups, text properties, jobs)
 - `curl` on $PATH (book search and download)
 
+On first start the plugin downloads A Christmas Carol in the background, so
+|:GT-library| always has something to type offline.
+
 ==============================================================================
 2. COMMANDS                                              *gt-commands* *:GT*
 
@@ -64,6 +67,15 @@ CONTENTS                                                         *gt-contents*
     an old bundle) never double-counts — it simply adds nothing. Old
     counter-format (v0) bundles are refused: update the plugin on the
     exporting machine and re-export there instead.
+
+:GT publish                                                      *:GT-publish*
+    Upload the |:GT-export| bundle to a typist guild board. Needs the URL
+    and token from the board's /account page: >
+
+        let g:gt_hub_url = 'https://your-guild.example'
+        let g:gt_hub_token = 'gt_...'
+<
+    Safe to repeat: the guild merges records by id.
 
 ==============================================================================
 3. CONFIGURATION                                                   *gt-config*
@@ -117,17 +129,8 @@ contains last_active timestamps so newer progress wins on import. Stats from
 before the session log are folded in once as a
 single "legacy" record per machine.
 Cross-machine sync is |:GT-export| on one machine, copy the file, and
-|:GT-import| on the other. Upload an export on the guild's /account page, or
-enable the optional companion: >
-
-    runtime extras/guild/plugin/gt_guild.vim
-    let g:gt_hub_url = 'https://your-guild.example'
-    let g:gt_hub_token = 'gt_...'
-    GTGuildPublish
-<
-Use your board's URL and token. :GTGuildPublish replaces the former :GT publish.
-See extras/guild/README.md for details.
-
+|:GT-import| on the other. |:GT-publish| sends the same bundle to a guild
+board.
 
     https://danielsiegle.com/typist-guild/
 

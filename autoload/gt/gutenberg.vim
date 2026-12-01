@@ -1,58 +1,3 @@
-" Async HTTP via job_start, accumulating stdout into a context dict
-
-function! s:HttpGet(url, Callback) abort
-  let l:ctx = {'data': '', 'Callback': a:Callback, 'done': 0, 'closed': 0, 'status': v:null}
-
-  function! l:ctx.on_out(_ch, msg) abort
-    let self.data .= a:msg
-  endfunction
-
-  function! l:ctx.finish() abort
-    if self.done || !self.closed || self.status is v:null
-      return
-    endif
-    let self.done = 1
-    let l:result = self.data
-    let l:Cb = self.Callback
-    let l:status = self.status
-    if l:status == 0
-      call timer_start(0, {-> l:Cb(l:result, v:null)})
-    else
-      call timer_start(0, {-> l:Cb(v:null, 'curl failed (exit ' . l:status . ')')})
-    endif
-  endfunction
-
-  function! l:ctx.on_close(_ch) abort
-    let self.closed = 1
-    call self.finish()
-  endfunction
-
-  function! l:ctx.on_exit(_job, code) abort
-    let self.status = a:code
-    call self.finish()
-  endfunction
-
-  try
-    " --fail converts HTTP 4xx/5xx responses into a nonzero exit status.
-    " curl also returns nonzero for interrupted/partial transfers.
-    let l:job = job_start(['curl', '-sSL', '--fail', '--max-time', '30', a:url], {
-          \ 'out_cb': l:ctx.on_out,
-          \ 'close_cb': l:ctx.on_close,
-          \ 'exit_cb': l:ctx.on_exit,
-          \ 'out_mode': 'raw',
-          \})
-    if job_status(l:job) ==# 'fail'
-      let l:ctx.status = 127
-      let l:ctx.closed = 1
-      call l:ctx.finish()
-    endif
-  catch
-    let l:ctx.status = 127
-    let l:ctx.closed = 1
-    call l:ctx.finish()
-  endtry
-endfunction
-
 function! s:PlainTextUrl(metadata) abort
   if type(a:metadata) != v:t_dict
     return ''
@@ -101,7 +46,7 @@ function! gt#gutenberg#Search(query, Callback) abort
         \]
   let l:url = l:cfg.gutenberg.search_url . '?' . join(l:params, '&')
 
-  call s:HttpGet(l:url, function('s:OnSearchResult', [a:Callback]))
+  call gt#util#Curl([l:url], function('s:OnSearchResult', [a:Callback]))
 endfunction
 
 function! s:OnSearchResult(Callback, body, err) abort
@@ -153,10 +98,8 @@ function! s:StripGutenbergHeaderFooter(text) abort
   if l:end_pos >= 0
     let l:text = strpart(l:text, 0, l:end_pos)
   endif
-  " Trim leading/trailing whitespace
-  let l:text = substitute(l:text, '^\s\+', '', '')
-  let l:text = substitute(l:text, '\s\+$', '', '')
-  return l:text
+  " Trim surrounding whitespace, blank lines included
+  return substitute(l:text, '^\_s\+\|\_s\+$', '', 'g')
 endfunction
 
 function! gt#gutenberg#Download(book_id, Callback) abort
@@ -174,7 +117,7 @@ function! s:DownloadUrl(book_id, url, Callback) abort
   let l:cfg = gt#config#Get()
   let l:url = a:url !=# '' ? a:url : printf(l:cfg.gutenberg.book_url, a:book_id, a:book_id)
 
-  call s:HttpGet(l:url, function('s:OnDownloadResult', [a:book_id, a:Callback]))
+  call gt#util#Curl([l:url], function('s:OnDownloadResult', [a:book_id, a:Callback]))
 endfunction
 
 function! s:OnDownloadResult(book_id, Callback, body, err) abort
@@ -187,10 +130,8 @@ function! s:OnDownloadResult(book_id, Callback, body, err) abort
     return
   endif
 
-  let l:cleaned = s:StripGutenbergHeaderFooter(a:body)
-  " Normalize line endings
-  let l:cleaned = substitute(l:cleaned, "\r\n", "\n", 'g')
-  let l:cleaned = substitute(l:cleaned, "\r", "\n", 'g')
+  " Normalize line endings, then drop the Gutenberg boilerplate
+  let l:cleaned = s:StripGutenbergHeaderFooter(substitute(a:body, "\r\n\\=", "\n", 'g'))
 
   " Cache locally
   try

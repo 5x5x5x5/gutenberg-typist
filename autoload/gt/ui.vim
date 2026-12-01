@@ -107,7 +107,7 @@ function! gt#ui#SyncSourceScroll(line_0indexed) abort
   if s:state.source_win == -1 || win_id2win(s:state.source_win) == 0
     return
   endif
-  let l:line_count = len(getbufline(s:state.source_buf, 1, '$'))
+  let l:line_count = line('$', s:state.source_win)
   let l:target = min([a:line_0indexed + 1, l:line_count])
 
   let l:info = getwininfo(s:state.source_win)
@@ -141,7 +141,7 @@ function! gt#ui#GetVisibleRange() abort
   endif
   let l:top = l:info[0].topline - 1  " 0-indexed
   let l:bot = l:info[0].botline - 1
-  let l:line_count = len(getbufline(s:state.source_buf, 1, '$'))
+  let l:line_count = line('$', s:state.source_win)
   let l:bot = min([l:bot, l:line_count - 1])
   return [l:top, l:bot]
 endfunction

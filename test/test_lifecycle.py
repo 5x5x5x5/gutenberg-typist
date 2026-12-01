@@ -70,6 +70,32 @@ class LifecycleTests(unittest.TestCase):
                 'call assert_equal(0, gt#storage#LoadSessionLog()[0].corrections)',
             ])
 
+    def test_resume_types_into_a_buffer_holding_only_the_current_line(self):
+        source = 'été one\nline two\nline three'
+        offset = len('été one\nline t'.encode())
+        with tempfile.TemporaryDirectory() as name:
+            directory = Path(name)
+            self.run_vim(directory, [
+                f'call gt#engine#Start(1, {json.dumps(source, ensure_ascii=False)}, {offset})',
+                'let ui = gt#ui#GetState()',
+                # Earlier lines are not re-created; only the resume line's typed part is.
+                "call assert_equal(['line t'], getbufline(ui.typing_buf, 1, '$'))",
+                "call assert_equal('GTCursor', prop_list(2, {'bufnr': ui.source_buf})[6].type)",
+                "call setbufline(ui.typing_buf, 1, ['line two', 'lX'])",
+                'call gt#engine#OnTextChanged()',
+                'call assert_equal(5, gt#engine#GetState().stats.rel_typed)',
+                'call assert_equal(4, gt#engine#GetState().stats.rel_correct)',
+                "call assert_equal(['GTCorrect', 'GTWrong', 'GTCursor', 'GTUntyped'],"
+                "  map(prop_list(3, {'bufnr': ui.source_buf})[:3], 'v:val.type'))",
+                'call gt#engine#Stop()',
+            ])
+            data = directory / 'data'
+            record, = json.loads((data / 'session_log.json').read_text())
+            self.assertEqual(record['range'], {'start': 14, 'end': 19})
+            self.assertEqual(record['errors_uncorrected'], 1)
+            self.assertEqual(json.loads((data / 'sessions/1.json').read_text())['offset'],
+                             len('été one\nline two\nli'.encode()))
+
 
 if __name__ == '__main__':
     unittest.main()
