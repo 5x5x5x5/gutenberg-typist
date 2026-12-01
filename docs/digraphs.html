@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Special characters — gutenberg-typist</title>
-<meta name="description" content="How to type the em dashes, curly quotes, and accented letters in Project Gutenberg books using Vim digraphs.">
+<meta name="description" content="How to type the em dashes, curly quotes, and accented letters in Project Gutenberg books: plain keys are accepted, Vim digraphs give you the real character.">
 <style>
 :root {
   --bg: #0d1117;
@@ -89,8 +89,18 @@ td.name { color: var(--fg); }
 
   <p>Project Gutenberg texts keep their original typography: em&nbsp;dashes, curly
   quotes, the accents in <em>fiancée</em> and <em>naïve</em>, ligatures like
-  <em>æther</em>. None of those have keys — but Vim has had an answer since
-  before Unicode was cool: <strong>digraphs</strong>.</p>
+  <em>æther</em>. None of those have keys.</p>
+
+  <div class="note">
+  <strong>You can skip this page.</strong> gutenberg-typist accepts the plain
+  key for the common ones and scores it green: <code>'</code> and
+  <code>"</code> for curly quotes, <code>-</code> for any dash, and the bare
+  letter for an accented one (<code>e</code> for é). Ligatures and symbols
+  further down have no plain key.
+  </div>
+
+  <p>To type the real character, Vim has had an answer since before Unicode
+  was cool: <strong>digraphs</strong>.</p>
 
   <p>In insert mode, press <kbd>Ctrl-K</kbd> followed by two characters.
   <kbd>Ctrl-K</kbd><kbd>-</kbd><kbd>M</kbd> types an em dash.
@@ -101,18 +111,18 @@ td.name { color: var(--fg); }
   <h2>Punctuation</h2>
   <div class="table-wrap">
   <table>
-    <tr><th></th><th>name</th><th>digraph</th></tr>
-    <tr><td class="ch">—</td><td class="name">em dash</td><td class="dig">-M</td></tr>
-    <tr><td class="ch">–</td><td class="name">en dash</td><td class="dig">-N</td></tr>
-    <tr><td class="ch">‘</td><td class="name">left single quote</td><td class="dig">'6</td></tr>
-    <tr><td class="ch">’</td><td class="name">right single quote / apostrophe</td><td class="dig">'9</td></tr>
-    <tr><td class="ch">“</td><td class="name">left double quote</td><td class="dig">"6</td></tr>
-    <tr><td class="ch">”</td><td class="name">right double quote</td><td class="dig">"9</td></tr>
-    <tr><td class="ch">…</td><td class="name">ellipsis</td><td class="dig">,.</td></tr>
-    <tr><td class="ch">«</td><td class="name">left guillemet</td><td class="dig">&lt;&lt;</td></tr>
-    <tr><td class="ch">»</td><td class="name">right guillemet</td><td class="dig">&gt;&gt;</td></tr>
-    <tr><td class="ch">¿</td><td class="name">inverted question mark</td><td class="dig">?I</td></tr>
-    <tr><td class="ch">¡</td><td class="name">inverted exclamation</td><td class="dig">!I</td></tr>
+    <tr><th></th><th>name</th><th>digraph</th><th>plain key</th></tr>
+    <tr><td class="ch">—</td><td class="name">em dash</td><td class="dig">-M</td><td class="dig">-</td></tr>
+    <tr><td class="ch">–</td><td class="name">en dash</td><td class="dig">-N</td><td class="dig">-</td></tr>
+    <tr><td class="ch">‘</td><td class="name">left single quote</td><td class="dig">'6</td><td class="dig">'</td></tr>
+    <tr><td class="ch">’</td><td class="name">right single quote / apostrophe</td><td class="dig">'9</td><td class="dig">'</td></tr>
+    <tr><td class="ch">“</td><td class="name">left double quote</td><td class="dig">"6</td><td class="dig">"</td></tr>
+    <tr><td class="ch">”</td><td class="name">right double quote</td><td class="dig">"9</td><td class="dig">"</td></tr>
+    <tr><td class="ch">…</td><td class="name">ellipsis</td><td class="dig">,.</td><td></td></tr>
+    <tr><td class="ch">«</td><td class="name">left guillemet</td><td class="dig">&lt;&lt;</td><td></td></tr>
+    <tr><td class="ch">»</td><td class="name">right guillemet</td><td class="dig">&gt;&gt;</td><td></td></tr>
+    <tr><td class="ch">¿</td><td class="name">inverted question mark</td><td class="dig">?I</td><td></td></tr>
+    <tr><td class="ch">¡</td><td class="name">inverted exclamation</td><td class="dig">!I</td><td></td></tr>
   </table>
   </div>
   <p>The quote mnemonics: <code>6</code> opens, <code>9</code> closes — the
@@ -120,7 +130,8 @@ td.name { color: var(--fg); }
 
   <h2>Accented letters</h2>
   <p>One pattern covers them all: the letter, then a mark that looks like the
-  accent. Works for any letter, upper or lower case.</p>
+  accent. Works for any letter, upper or lower case. The bare letter is also
+  accepted for the Western European accents shown here.</p>
   <div class="table-wrap">
   <table>
     <tr><th>mark</th><th>accent</th><th>examples</th></tr>
@@ -134,6 +145,7 @@ td.name { color: var(--fg); }
   </div>
 
   <h2>Ligatures &amp; symbols</h2>
+  <p>These have no plain key; use the digraph.</p>
   <div class="table-wrap">
   <table>
     <tr><th></th><th>name</th><th>digraph</th></tr>

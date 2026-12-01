@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>gutenberg-typist — Touch typing practice in Vim</title>
-<meta name="description" content="A Vim plugin for touch typing practice using books from Project Gutenberg. Real-time feedback, WPM tracking, and session persistence.">
+<meta name="description" content="A Vim plugin for touch typing practice using books from Project Gutenberg. One book bundled, real-time feedback, WPM tracking, and session persistence.">
 <meta property="og:title" content="gutenberg-typist">
 <meta property="og:description" content="Touch typing practice in Vim, powered by Project Gutenberg.">
 <meta property="og:type" content="website">
@@ -623,7 +623,7 @@ crea<span class="typing-cursor"></span>
   <div class="container">
     <p class="section-label">See it in action</p>
     <h2 class="section-title">Search, type, track</h2>
-    <p class="section-desc">Find any book on Project Gutenberg, practice typing with real-time feedback, and track your progress over time.</p>
+    <p class="section-desc">Start on the bundled book or find any other on Project Gutenberg, practice typing with real-time feedback, and track your progress over time.</p>
 
     <div class="screenshot-grid">
 
@@ -731,7 +731,7 @@ crea<span class="typing-cursor"></span>
       <div class="feature-card fade-in">
         <div class="feature-accent" style="background: var(--green);"></div>
         <h3>Real-time feedback</h3>
-        <p>Every character you type is instantly highlighted green or red in the source pane. See exactly where you stand at a glance.</p>
+        <p>Every character you type is instantly highlighted green or red in the source pane. Curly quotes, dashes and accents accept the plain key, so any keyboard works.</p>
       </div>
       <div class="feature-card fade-in">
         <div class="feature-accent" style="background: var(--purple);"></div>
@@ -741,17 +741,17 @@ crea<span class="typing-cursor"></span>
       <div class="feature-card fade-in">
         <div class="feature-accent" style="background: var(--cyan);"></div>
         <h3>Sync between machines</h3>
-        <p>Progress saves automatically &mdash; <code>:GT resume</code> picks up right where you left off. <code>:GT export</code> / <code>:GT import</code> merge stats and book progress across machines, without ever double-counting.</p>
+        <p>Progress saves automatically &mdash; <code>:GT</code> picks up right where you left off. <code>:GT export</code> / <code>:GT import</code> merge stats and book progress across machines, without ever double-counting.</p>
       </div>
       <div class="feature-card fade-in">
         <div class="feature-accent" style="background: var(--yellow);"></div>
         <h3>Gutenberg library</h3>
-        <p>Search over 70,000 free books from Project Gutenberg. Practice with the prose that interests you.</p>
+        <p>Search over 70,000 free books from Project Gutenberg. <em>A Christmas Carol</em> is bundled, so your first session works offline.</p>
       </div>
       <div class="feature-card fade-in">
         <div class="feature-accent" style="background: var(--pink);"></div>
         <h3>Zero dependencies</h3>
-        <p>Just Vim 8.2+ and curl. No external plugins, no build steps, no runtime dependencies.</p>
+        <p>Just Vim 8.2+, plus curl to fetch more books. No external plugins, no build steps, no runtime dependencies.</p>
       </div>
       <div class="feature-card fade-in">
         <div class="feature-accent" style="background: var(--orange);"></div>
@@ -778,7 +778,7 @@ crea<span class="typing-cursor"></span>
   ~/.vim/pack/plugins/start/gutenberg-typist
 
 <span class="cm"># Then in Vim:</span>
-<span class="op">:</span><span class="fn">GT</span> search pride prejudice</div>
+<span class="op">:</span><span class="fn">GT</span></div>
       </div>
       <div class="install-block fade-in">
         <h3>vim-plug</h3>
@@ -821,11 +821,11 @@ crea<span class="typing-cursor"></span>
           </tr>
           <tr>
             <td><code>:GT start &lt;id&gt;</code></td>
-            <td>Start typing a book by its Gutenberg ID</td>
+            <td>Type a book by its Gutenberg ID (offers to start over if it is in progress)</td>
           </tr>
           <tr>
             <td><code>:GT resume</code></td>
-            <td>Resume the most recent session</td>
+            <td>Choose which in-progress book to continue</td>
           </tr>
           <tr>
             <td><code>:GT stop</code></td>

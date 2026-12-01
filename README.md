@@ -4,12 +4,12 @@ A Vim plugin for touch typing practice using books from [Project Gutenberg](http
 
 Learned to type with [GNU gtypist](https://www.gnu.org/software/gtypist/)? This is the graduation: no more drills — keep your fingers sharp on the real thing, from *Moby-Dick* to *Ulysses*. Then compare notes at the [typist guild](https://danielsiegle.com/typist-guild/).
 
-Search for any book, and gutenberg-typist opens a split-pane view: the source text on the left with per-character color feedback, and a typing buffer on the right. Real-time WPM, accuracy, and progress are displayed in the statusline. Sessions are saved automatically so you can pick up where you left off.
+Type `:GT` and gutenberg-typist opens a split-pane view: the source text on the left with per-character color feedback, and a typing buffer on the right. Real-time WPM, accuracy, and progress are displayed in the statusline. Sessions are saved automatically so you can pick up where you left off. One book ships with the plugin; search Project Gutenberg for the rest.
 
 ## Requirements
 
 - Vim 8.2+
-- `curl` on PATH
+- `curl` on PATH, to search for and download more books (not needed for the bundled one)
 
 ## Installation
 
@@ -76,14 +76,20 @@ No `Setup()` call is needed — the plugin loads itself. Only call
 ### Quick start
 
 ```vim
-:GT search pride prejudice
+:GT
 ```
 
-Select a book from the picker, and start typing. Characters in the source pane turn green when correct, red when wrong. Press `:GT stop` to save and quit, `:GT` to continue later.
+Start typing. Characters in the source pane turn green when correct, red when wrong. `:GT stop` saves and closes; `:GT` continues later.
 
 Books always continue from where you stopped, in an empty typing pane; text from earlier sessions stays green in the source pane.
 
-If search is unavailable, look up the book's number on the web and use `:GT start <number>`. Downloads fall back to Project Gutenberg's mirror when the main site is down.
+To type something else:
+
+```vim
+:GT search pride prejudice
+```
+
+Select a book from the picker. If search is unavailable, look up the book's number on the web and use `:GT start <number>`. Downloads fall back to Project Gutenberg's mirror when the main site is down.
 
 ### Special characters
 
@@ -120,6 +126,7 @@ Character counts include Unicode characters, whitespace, and punctuation.
 Accuracy is correct final characters divided by final characters plus corrections;
 WPM uses five characters per word. Live WPM uses the rolling window; the final
 recap uses active session time, excluding gaps longer than five seconds.
+A plain key typed for a curly quote, dash, or accented letter counts as correct.
 
 ## Data storage
 
@@ -141,6 +148,9 @@ clock times appear in session records — dates only. Portable bundles also carr
 per-book `last_active` timestamps for resume conflict resolution. The full format is
 [SPEC.md](https://github.com/5x5x5x5/typist-guild/blob/main/SPEC.md) in
 the typist-guild repo.
+
+If `session_log.json` ever becomes unreadable it is renamed to
+`session_log.json.corrupt.<time>` and a new log is started; nothing is overwritten.
 
 ## Syncing stats between machines
 
@@ -194,7 +204,8 @@ bash test/verify_portable_stats.sh
 ```
 
 Tests use temporary data directories and fake curl processes; no live service
-or token is needed.
+or token is needed. The shell script needs a UTF-8 locale (for example
+`LC_ALL=C.UTF-8`).
 
 ## License
 

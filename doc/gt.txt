@@ -22,10 +22,10 @@ CONTENTS                                                         *gt-contents*
 1. REQUIREMENTS                                              *gt-requirements*
 
 - Vim 8.2 or newer (popups, text properties, jobs)
-- `curl` on $PATH (book search and download)
+- `curl` on $PATH, to search for and download more books
 
-A Christmas Carol ships with the plugin, so there is always something to
-type offline.
+A Christmas Carol ships with the plugin, so the first session needs neither
+curl nor a network, and there is always something to type offline.
 
 ==============================================================================
 2. COMMANDS                                              *gt-commands* *:GT*
@@ -38,7 +38,9 @@ type offline.
     Search Project Gutenberg (via gutendex) and pick a book from the
     results. Selecting a book downloads it (cached locally afterwards)
     and opens the typing view: source text on the left with
-    per-character feedback, your typing buffer on the right.
+    per-character feedback, your typing buffer on the right. If search
+    is unavailable, look up the book's number on the web and use
+    |:GT-start|.
 
 :GT start {book_id}                                                *:GT-start*
     Type a book directly by its Gutenberg id. If the book is already in
@@ -47,9 +49,10 @@ type offline.
     is fetched from Project Gutenberg's mirror.
 
 :GT resume                                                        *:GT-resume*
-    Pick up where you left off. With one in-progress book it resumes
+    Choose which in-progress book to continue. With one it resumes
     immediately; with several it opens a picker showing each book's
-    progress and when you last touched it.
+    progress and when you last touched it. Plain :GT skips the picker
+    and takes the most recent.
 
 :GT stop                                                            *:GT-stop*
     End the session. Progress is saved (also happens automatically when
@@ -134,7 +137,10 @@ chars, errors, corrections, active time). Session records include dates but
 no precise timestamps or typed content. The exported progress extension also
 contains last_active timestamps so newer progress wins on import. Stats from
 before the session log are folded in once as a
-single "legacy" record per machine.
+single "legacy" record per machine. If session_log.json ever becomes
+unreadable it is renamed to session_log.json.corrupt.<time> and a new log is
+started; nothing is overwritten.
+
 Cross-machine sync is |:GT-export| on one machine, copy the file, and
 |:GT-import| on the other. |:GT-publish| sends the same bundle to a guild
 board.
@@ -150,8 +156,9 @@ for saved progress and Vim highlighting. Accuracy is correct final characters
 the configured rolling window.
 
 Books keep their original typography: em dashes, curly quotes, accented
-words. Plain keys are accepted for them: ' and " for curly quotes, - for a
-dash, the bare letter for an accented one.
+words. Plain keys are accepted for them and count as correct: ' and " for
+curly quotes, - for a dash, the bare letter for an accented one. Ligatures
+and symbols (æ, œ, …, £) have no plain key.
 
 To type the real characters use Vim's built-in |digraphs|: in insert mode
 press CTRL-K and two characters. The most common in Gutenberg texts:
